@@ -252,7 +252,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     confermaVerifica: z.boolean().optional(),
     nazionalita: z.string().min(1, t.errors.selectNationality),
     dataNascita: z.date({
-      required_error: t.errors.birthDateRequired,
+      error: t.errors.birthDateRequired,
     }).refine((date) => date <= new Date(), {
       message: t.errors.birthDateFuture,
     }),
@@ -281,7 +281,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     
     // Check-in
     dataCheckin: z.date({
-      required_error: t.errors.checkinRequired,
+      error: t.errors.checkinRequired,
     }).refine((date) => {
       // Normalizza entrambe le date a mezzanotte per confrontare solo giorno/mese/anno
       const today = new Date()
@@ -422,6 +422,14 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     if (municipi.length > 0 && form.getValues('confermaVerifica')) form.setValue('confermaVerifica', false)
   }, [municipi, form])
 
+  // Invio con errori: porta l'ospite sul primo campo da correggere (prima non succedeva "niente")
+  const onInvalid = () => {
+    setTimeout(() => {
+      const el = document.querySelector('[aria-invalid="true"]') as HTMLElement | null
+      if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus?.() }
+    }, 50)
+  }
+
   // Chi compila è minorenne: nel gruppo ci sono per forza minori
   useEffect(() => {
     if (dataNascita && ageAt(dataNascita) < 18) form.setValue('presenzaMinorenni', true)
@@ -530,7 +538,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
         </div>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
             {/* Booking */}
             <Card>
               <CardHeader>
@@ -884,6 +892,11 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>{t.municipality} {t.required}</FormLabel>
+                          {municipi.length === 1 ? (
+                            <FormControl>
+                              <Input readOnly value={`${municipi[0].nombre} (${municipi[0].provincia})`} />
+                            </FormControl>
+                          ) : (
                           <Select
                             value={field.value}
                             onValueChange={(v) => {
@@ -891,7 +904,6 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                               const m = municipi.find(x => x.id === v)
                               if (m) form.setValue('citta', m.nombre)
                             }}
-                            disabled={municipi.length <= 1}
                           >
                             <FormControl>
                               <SelectTrigger className="w-full">
@@ -906,6 +918,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                               ))}
                             </SelectContent>
                           </Select>
+                          )}
                           <FormMessage />
                         </FormItem>
                       )}
@@ -1098,6 +1111,11 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
             )}
 
             {/* Submit Button */}
+            {form.formState.submitCount > 0 && Object.keys(form.formState.errors).length > 0 && (
+              <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+                {t.checkFormErrors}
+              </div>
+            )}
             <div className="flex justify-center pt-4">
               <Button
                 type="submit"
