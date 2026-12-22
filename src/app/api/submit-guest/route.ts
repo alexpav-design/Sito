@@ -280,16 +280,58 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
       verificheDaFare(data),                                               // Colonna AE: Verifica (cosa chiedere all'ospite al check-in)
     ]
 
-    await sheets.spreadsheets.values.append({
+    // 1) Le colonne A-S si scrivono esattamente come prima (stessa chiamata che funzionava già):
+    //    così la riga finisce dove è sempre finita.
+    const risposta = await sheets.spreadsheets.values.append({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: 'A:AE', // Colonne A-AE
+      range: 'A:S',
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS', // Assicura che i dati siano inseriti come nuove righe
       requestBody: {
-        values: [row],
+        values: [row.slice(0, 19)],
       },
     })
 
+    // Si dà "ok" all'ospite solo se Google conferma di aver scritto una riga, e si ricava quale
+    const aggiornamenti = risposta.data.updates
+    const posizione = /^(.*)!A(\d+):/.exec(aggiornamenti?.updatedRange || '')
+    if (!posizione || aggiornamenti?.updatedRows !== 1) {
+      return { success: false, error: `Scrittura non confermata da Google (${aggiornamenti?.updatedRange ?? 'nessun intervallo'})` }
+    }
+    const nomeFoglio = posizione[1]
+    const numeroRiga = posizione[2]
+
+    // 2) Le colonne nuove (X-AE) si scrivono sulla STESSA riga, in modo esplicito.
+    const extra = row.slice(23) // X..AE (8 valori)
+    const scriviExtra = () => sheets.spreadsheets.values.update({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: `${nomeFoglio}!X${numeroRiga}:AE${numeroRiga}`,
+      valueInputOption: 'USER_ENTERED',
+      requestBody: { values: [extra] },
+    })
+    try {
+      try {
+        await scriviExtra()
+      } catch (e) {
+        // Se il foglio ha meno di 31 colonne lo si allarga e si riprova
+        if (!(e instanceof Error) || !/grid limits/i.test(e.message)) throw e
+        const titolo = nomeFoglio.replace(/^'|'$/g, '').replace(/''/g, "'")
+        const meta = await sheets.spreadsheets.get({ spreadsheetId: process.env.GOOGLE_SHEET_ID, fields: 'sheets.properties' })
+        const foglio = meta.data.sheets?.find(f => f.properties?.title === titolo)
+        const colonne = foglio?.properties?.gridProperties?.columnCount ?? 0
+        if (foglio?.properties?.sheetId === undefined || foglio.properties.sheetId === null) throw e
+        await sheets.spreadsheets.batchUpdate({
+          spreadsheetId: process.env.GOOGLE_SHEET_ID,
+          requestBody: { requests: [{ appendDimension: { sheetId: foglio.properties.sheetId, dimension: 'COLUMNS', length: Math.max(31 - colonne, 1) } }] },
+        })
+        await scriviExtra()
+      }
+    } catch (e) {
+      // I dati principali sono già salvati: l'ospite non deve ripetere il modulo
+      console.error(`Registrazione salvata alla riga ${numeroRiga}, ma colonne X-AE non scritte:`, e instanceof Error ? e.message : e)
+    }
+
+    console.log(`Registrazione ospite scritta alla riga ${numeroRiga}`)
     return { success: true }
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error'
