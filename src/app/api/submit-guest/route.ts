@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { google } from 'googleapis'
-import ZAI from 'z-ai-web-dev-sdk'
 import { translations, type Language } from '@/lib/translations'
 import { getCountryNamesForSheet } from '@/lib/countries'
+import { PARENTESCO_CODES } from '@/lib/parentesco'
+import {
+  BOOKING_CODE_RE, normalizeBookingCode, normalizeDoc, isValidDni, isValidNie,
+  ageAt, checkEsAddress, municipalityName, municipalitiesForPostalCode,
+} from '@/lib/validation'
 
 // Helper per parsare una data YYYY-MM-DD come data locale (senza problemi di fuso orario)
 function parseLocalDate(dateStr: string): Date {
@@ -125,154 +129,55 @@ function validateFormData(data: unknown, t: typeof translations.it): { valid: bo
     }
   }
   
-  // Validazione relazioni famigliari se minorenni presenti
-  if (form.presenzaMinorenni === true) {
-    if (!form.relazioniFamigliari || typeof form.relazioniFamigliari !== 'string' || form.relazioniFamigliari.length === 0) {
-      errors.push(t.errors.familyRelationsRequired)
+  // Codice di conferma Airbnb (serve ad abbinare l'ospite alla prenotazione)
+  if (typeof form.codicePrenotazione !== 'string' || !BOOKING_CODE_RE.test(normalizeBookingCode(form.codicePrenotazione))) {
+    errors.push(t.errors.bookingCodeInvalid)
+  }
+
+  // Un cittadino spagnolo usa DNI o passaporto; il DNI e il NIE hanno una lettera di controllo
+  if (form.nazionalita === 'ES' && (form.tipoDocumento === 'carta_identita' || form.tipoDocumento === 'nie')) {
+    errors.push(t.errors.selectDocumentType)
+  }
+  if (typeof form.numeroDocumento === 'string') {
+    if (form.tipoDocumento === 'carta_identita_spagnola' && !isValidDni(form.numeroDocumento)) {
+      errors.push(t.errors.documentNumberInvalid)
+    }
+    if (form.tipoDocumento === 'nie' && !isValidNie(form.numeroDocumento)) {
+      errors.push(t.errors.documentNumberInvalid)
+    }
+  }
+
+  // Residenza: il paese è obbligatorio. Per i residenti in Spagna NON si blocca se il CAP/comune
+  // non tornano con i dati INE: l'ospite è stato avvisato dal modulo e il caso finisce nella colonna "Verifica".
+  if (!form.paeseResidenza || typeof form.paeseResidenza !== 'string') {
+    errors.push(t.errors.residenceRequired)
+  }
+
+  // Parentela: obbligatoria se ci sono minori nel gruppo o se chi compila è minorenne
+  const compilatoreMinore = typeof form.dataNascita === 'string' && !isNaN(new Date(form.dataNascita).getTime())
+    ? ageAt(form.dataNascita) < 18 : false
+  if (form.presenzaMinorenni === true || compilatoreMinore) {
+    if (!(PARENTESCO_CODES as readonly string[]).includes(String(form.parentesco))) {
+      errors.push(t.errors.kinshipRequired)
     }
   }
   
   return { valid: errors.length === 0, errors }
 }
 
-// Funzione per generare un riepilogo formattato
-async function generateFormattedSummary(data: Record<string, unknown>, language: Language): Promise<string> {
-  try {
-    const zai = await ZAI.create()
-    const t = translations[language]
-    
-    const documentTypeLabels: Record<string, string> = {
-      'carta_identita': t.idCard,
-      'passaporto': t.passport,
-      'carta_identita_spagnola': t.spanishIdCard,
-      'nie': t.nie,
-    }
-    
-    const genderLabels: Record<string, string> = {
-      'M': t.male,
-      'F': t.female,
-    }
-    
-    const countryNames = getCountryNamesForSheet(data.nazionalita as string)
-    
-    const prompt = `Generate a formatted and professional summary for a guest registration at a tourist accommodation. The data is as follows:
-
-PERSONAL DATA:
-- Name: ${data.nome}
-- Surname: ${data.cognome}
- ${data.secondoCognome ? `- Second Surname: ${data.secondoCognome}` : ''}
-- Nationality: ${countryNames.nameIt} / ${countryNames.nameEs}
-- Date of birth: ${data.dataNascita ? new Date(data.dataNascita as string).toLocaleDateString(language === 'en' ? 'en-US' : language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : language === 'de' ? 'de-DE' : language === 'ru' ? 'ru-RU' : 'it-IT') : 'Not specified'}
-- Gender: ${data.sesso ? genderLabels[data.sesso as string] || data.sesso : 'Not specified'}
-
-CONTACTS:
-- Email: ${data.email}
-- Phone: ${data.telefono}
-
-DOCUMENT:
-- Type: ${data.tipoDocumento ? documentTypeLabels[data.tipoDocumento as string] || data.tipoDocumento : 'Not specified'}
-- Document Number: ${data.numeroDocumento || 'Not specified'}
- ${(data.tipoDocumento === 'carta_identita_spagnola' || data.tipoDocumento === 'nie') ? `- Support Number: ${data.numeroSupporto}` : ''}
-
-ADDRESS:
-- Street: ${data.via}
-- City: ${data.citta}
-- Postal Code: ${data.cap}
-
-CHECK-IN:
-- Arrival date: ${data.dataCheckin ? new Date(data.dataCheckin as string).toLocaleDateString(language === 'en' ? 'en-US' : language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : language === 'de' ? 'de-DE' : language === 'ru' ? 'ru-RU' : 'it-IT') : 'Not specified'}
-
- ${data.presenzaMinorenni ? `MINORS:
-- Minors present: Yes
-- Family relations: ${data.relazioniFamigliari}` : '- Minors present: No'}
-
-Generate an elegant and professional summary in ${language === 'it' ? 'Italian' : language === 'en' ? 'English' : language === 'es' ? 'Spanish' : language === 'fr' ? 'French' : language === 'de' ? 'German' : 'Russian'}, formatted clearly and legibly, ready to be sent via email.`
-
-    const completion = await zai.chat.completions.create({
-      messages: [
-        {
-          role: 'system',
-          content: `You are an assistant that generates professional summaries for hotel registrations. Respond in ${language === 'it' ? 'Italian' : language === 'en' ? 'English' : language === 'es' ? 'Spanish' : language === 'fr' ? 'French' : language === 'de' ? 'German' : 'Russian'} in a formal but friendly manner.`
-        },
-        {
-          role: 'user',
-          content: prompt
-        }
-      ],
-      temperature: 0.7,
-    })
-
-    return completion.choices[0]?.message?.content || generateBasicSummary(data, language)
-  } catch {
-    // Fallback al riepilogo base se l'AI non è disponibile
-    return generateBasicSummary(data, language)
-  }
-}
-
-// Funzione di fallback per generare un riepilogo base
-function generateBasicSummary(data: Record<string, unknown>, language: Language): string {
-  const t = translations[language]
-  
-  const documentTypeLabels: Record<string, string> = {
-    'carta_identita': t.idCard,
-    'passaporto': t.passport,
-    'carta_identita_spagnola': t.spanishIdCard,
-    'nie': t.nie,
-  }
-  
-  const genderLabels: Record<string, string> = {
-    'M': t.male,
-    'F': t.female,
-  }
-  
-  const countryNames = getCountryNamesForSheet(data.nazionalita as string)
-  const dateLocale = language === 'en' ? 'en-US' : language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : language === 'de' ? 'de-DE' : language === 'ru' ? 'ru-RU' : 'it-IT'
-  
-  return `
- ${t.title.toUpperCase()}
- ${'='.repeat(40)}
-
- ${t.personalData.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.name}: ${data.nome}
- ${t.surname}: ${data.cognome}
- ${data.secondoCognome ? `${t.secondSurname}: ${data.secondoCognome}` : ''}
- ${t.nationality}: ${countryNames.nameIt} / ${countryNames.nameEs}
- ${t.birthDate}: ${data.dataNascita ? new Date(data.dataNascita as string).toLocaleDateString(dateLocale) : 'N/A'}
- ${t.gender}: ${data.sesso ? genderLabels[data.sesso as string] || data.sesso : 'N/A'}
-
- ${t.contacts.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.email}: ${data.email}
- ${t.phone}: ${data.telefono}
-
- ${t.document.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.documentType}: ${data.tipoDocumento ? documentTypeLabels[data.tipoDocumento as string] || data.tipoDocumento : 'N/A'}
- ${t.documentNumber}: ${data.numeroDocumento || 'N/A'}
- ${(data.tipoDocumento === 'carta_identita_spagnola' || data.tipoDocumento === 'nie') ? `${t.supportNumber}: ${data.numeroSupporto}` : ''}
-
- ${t.address.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.street}: ${data.via}
- ${t.city}: ${data.citta}
- ${t.postalCode}: ${data.cap}
-
- ${t.checkin.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.checkinDate}: ${data.dataCheckin ? new Date(data.dataCheckin as string).toLocaleDateString(dateLocale) : 'N/A'}
-
- ${data.presenzaMinorenni ? `${t.minors.toUpperCase()}
- ${'-'.repeat(20)}
- ${t.minorsPresent}: ✓
- ${t.familyRelations}: ${data.relazioniFamigliari}` : `${t.minors.toUpperCase()}\n${'-'.repeat(20)}\n${t.minorsPresent}: ✗`}
-
- ${'='.repeat(40)}
- ${new Date().toLocaleString(dateLocale)}
-`
-}
-
 // Funzione per scrivere su Google Sheets
+// Testo per la colonna "Verifica": cosa chiedere all'ospite al check-in (vuoto se è tutto a posto)
+function verificheDaFare(data: Record<string, unknown>): string {
+  if (data.paeseResidenza !== 'ES') return ''
+  const cap = String(data.cap || '').trim()
+  const esito = checkEsAddress(cap, String(data.comuneIne || ''))
+  if (esito === 'ok') return ''
+  if (municipalitiesForPostalCode(cap).length === 0) {
+    return `VERIFICARE indirizzo: CAP ${cap} non trovato nei dati INE (città scritta dall'ospite: ${data.citta || '-'})`
+  }
+  return `VERIFICARE indirizzo: CAP ${cap} non corrisponde al comune`
+}
+
 async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
   try {
     // Check if environment variables are set
@@ -332,7 +237,18 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
     }
     
     const dateLocale = 'it-IT'
-    
+
+    // Testo forzato: l'apice iniziale impedisce a Google Sheets di interpretare il valore
+    // (un telefono "+34..." diventava #ERROR!, e CAP/documenti perdevano gli zeri iniziali)
+    const txt = (v: unknown) => (v === undefined || v === null || v === '' ? '' : `'${String(v).trim()}`)
+
+    // Residenza: i residenti in Spagna hanno già comune (codice INE) verificato contro il CAP
+    const residenza = getCountryNamesForSheet(String(data.paeseResidenza))
+    const esResidente = data.paeseResidenza === 'ES'
+    const esVerificato = esResidente && checkEsAddress(String(data.cap || '').trim(), String(data.comuneIne || '')) === 'ok'
+    const comuneIne = esVerificato ? String(data.comuneIne) : ''
+    const citta = esVerificato ? municipalityName(comuneIne) : data.citta
+
     // Costruisci la riga con TUTTI i campi, lasciando vuoti quelli opzionali mancanti
     // Questo garantisce l'allineamento corretto delle colonne
     const row = [
@@ -344,22 +260,29 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
       countryNames.nameEs,                                                 // Colonna F: Nazionalità Spagnolo
       data.dataNascita ? new Date(data.dataNascita as string).toLocaleDateString(dateLocale) : '', // Colonna G: Data Nascita
       data.email || '',                                                    // Colonna H: Email
-      data.telefono || '',                                                 // Colonna I: Telefono
+      txt(data.telefono),                                                  // Colonna I: Telefono (testo)
       data.tipoDocumento ? documentTypeLabels[data.tipoDocumento as string] || data.tipoDocumento : '', // Colonna J: Tipo Documento
-      data.numeroDocumento || '',                                          // Colonna K: Numero Documento
-      data.numeroSupporto || '',                                           // Colonna L: Numero Supporto (opzionale, per carta spagnola/NIE)
+      txt(data.numeroDocumento),                                           // Colonna K: Numero Documento (testo)
+      txt(data.numeroSupporto),                                            // Colonna L: Numero Supporto (opzionale, per carta spagnola/NIE)
       data.sesso ? genderLabels[data.sesso as string] || data.sesso : '',  // Colonna M: Sesso
       data.via || '',                                                      // Colonna N: Indirizzo
-      data.citta || '',                                                    // Colonna O: Città
-      data.cap || '',                                                      // Colonna P: CAP
+      citta || '',                                                         // Colonna O: Città
+      txt(data.cap),                                                       // Colonna P: CAP (testo)
       data.dataCheckin ? new Date(data.dataCheckin as string).toLocaleDateString(dateLocale) : '', // Colonna Q: Data Check-in
       data.presenzaMinorenni ? 'Sì' : 'No',                                // Colonna R: Minori presenti
-      data.relazioniFamigliari || '',                                      // Colonna S: Relazioni famigliari (opzionale)
+      data.relazioniFamigliari || '',                                      // Colonna S: Relazioni famigliari (opzionale, ora solo note)
+      '', '', '', '',                                                      // Colonne T-W: NON toccare (usate dallo script di stampa)
+      txt(normalizeBookingCode(String(data.codicePrenotazione))),          // Colonna X: Codice prenotazione
+      residenza.nameIt,                                                    // Colonna Y: Paese di residenza
+      txt(comuneIne),                                                      // Colonna Z: Codice comune INE (solo residenti in Spagna)
+      data.parentesco || '',                                               // Colonna AA: Parentela (codice Ministero)
+      '', '', '',                                                          // Colonne AB-AD: le scrive l'agente (data prenotazione, check-out, cod. stabilimento)
+      verificheDaFare(data),                                               // Colonna AE: Verifica (cosa chiedere all'ospite al check-in)
     ]
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: 'A:S', // Colonne A-S (19 colonne)
+      range: 'A:AE', // Colonne A-AE
       valueInputOption: 'USER_ENTERED',
       insertDataOption: 'INSERT_ROWS', // Assicura che i dati siano inseriti come nuove righe
       requestBody: {
@@ -390,29 +313,12 @@ export async function POST(request: NextRequest) {
       )
     }
     
-    // Genera il riepilogo formattato
-    const summary = await generateFormattedSummary(body, language)
-    
     // Scrivi su Google Sheets
     const sheetResult = await appendToGoogleSheet(body)
-    
-    // Log per debug
-    console.log('=====================================')
-    console.log('GUEST REGISTRATION')
-    console.log('=====================================')
-    console.log(`Guest: ${body.nome} ${body.cognome}${body.secondoCognome ? ` ${body.secondoCognome}` : ''}`)
-    console.log(`Email: ${body.email}`)
-    console.log(`Google Sheets: ${sheetResult.success ? 'OK' : 'FAILED'}`)
-    if (!sheetResult.success) {
-      console.log(`Error: ${sheetResult.error}`)
-    }
-    console.log(`Sheet ID: ${process.env.GOOGLE_SHEET_ID ? 'configured' : 'NOT configured'}`)
-    console.log(`Service Account: ${process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ? 'configured' : 'NOT configured'}`)
-    console.log(`Private Key: ${process.env.GOOGLE_PRIVATE_KEY ? 'configured' : 'NOT configured'}`)
-    console.log('-------------------------------------')
-    console.log(summary)
-    console.log('=====================================')
-    
+
+    // Log minimo: nessun dato personale dell'ospite
+    console.log(`Registrazione ospite: Google Sheets ${sheetResult.success ? 'OK' : 'FALLITO'}${sheetResult.success ? '' : ` (${sheetResult.error})`}`)
+
     // Return error if Google Sheets failed
     if (!sheetResult.success) {
       return NextResponse.json(
@@ -424,7 +330,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: t.successTitle,
-      summary,
     })
     
   } catch (error) {

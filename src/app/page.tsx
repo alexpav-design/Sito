@@ -16,6 +16,11 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 
 import { translations, languageNames, type Language, type Translations } from '@/lib/translations'
 import { countries, getCountryName } from '@/lib/countries'
+import { PARENTESCO_CODES, parentescoLabels } from '@/lib/parentesco'
+import {
+  BOOKING_CODE_RE, normalizeBookingCode, normalizeDoc, isValidDni, isValidNie,
+  ageAt, municipalitiesForPostalCode,
+} from '@/lib/validation'
 
 // Get countries in the selected language
 // Pre-calcola le liste per tutte le lingue una volta sola al caricamento del modulo
@@ -32,12 +37,19 @@ const countriesByLanguage: Record<Language, { value: string; label: string }[]> 
 const getCountries = (language: Language) => countriesByLanguage[language]
 
 // Document types
-const getDocumentTypes = (t: Translations) => [
-  { value: 'carta_identita', label: t.idCard },
-  { value: 'passaporto', label: t.passport },
-  { value: 'carta_identita_spagnola', label: t.spanishIdCard },
-  { value: 'nie', label: t.nie },
-]
+// Gli spagnoli usano DNI o passaporto; gli altri carta d'identità, passaporto o NIE.
+// (Prima uno spagnolo poteva scegliere "carta d'identità" generica e saltare i controlli.)
+const getDocumentTypes = (t: Translations, nazionalita?: string) => {
+  const all = [
+    { value: 'carta_identita', label: t.idCard },
+    { value: 'passaporto', label: t.passport },
+    { value: 'carta_identita_spagnola', label: t.spanishIdCard },
+    { value: 'nie', label: t.nie },
+  ]
+  return nazionalita === 'ES'
+    ? all.filter(d => d.value === 'carta_identita_spagnola' || d.value === 'passaporto')
+    : all.filter(d => d.value !== 'carta_identita_spagnola')
+}
 
 // Gender options (only Male and Female)
 const getGenders = (t: Translations) => [
@@ -233,6 +245,11 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     nome: z.string().min(2, t.errors.nameMin),
     cognome: z.string().min(2, t.errors.surnameMin),
     secondoCognome: z.string().optional(),
+    codicePrenotazione: z.string().refine(v => BOOKING_CODE_RE.test(normalizeBookingCode(v)), t.errors.bookingCodeInvalid),
+    paeseResidenza: z.string().min(1, t.errors.residenceRequired),
+    comuneIne: z.string().optional(),
+    parentesco: z.string().optional(),
+    confermaVerifica: z.boolean().optional(),
     nazionalita: z.string().min(1, t.errors.selectNationality),
     dataNascita: z.date({
       required_error: t.errors.birthDateRequired,
@@ -297,13 +314,31 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     message: t.errors.supportNumberInvalidNie,
     path: ['numeroSupporto'],
   }).refine((data) => {
-    if (data.presenzaMinorenni) {
-      return data.relazioniFamigliari !== undefined && data.relazioniFamigliari.length > 0
-    }
+    // Parentela obbligatoria se ci sono minori nel gruppo o se chi compila è minorenne
+    const minore = data.dataNascita ? ageAt(data.dataNascita) < 18 : false
+    if (data.presenzaMinorenni || minore) return !!data.parentesco
     return true
   }, {
-    message: t.errors.familyRelationsRequired,
-    path: ['relazioniFamigliari'],
+    message: t.errors.kinshipRequired,
+    path: ['parentesco'],
+  }).refine((data) => data.tipoDocumento !== 'carta_identita_spagnola' || isValidDni(data.numeroDocumento), {
+    message: t.errors.documentNumberInvalid,
+    path: ['numeroDocumento'],
+  }).refine((data) => data.tipoDocumento !== 'nie' || isValidNie(data.numeroDocumento), {
+    message: t.errors.documentNumberInvalid,
+    path: ['numeroDocumento'],
+  }).refine((data) => data.paeseResidenza !== 'ES' || /^\d{5}$/.test((data.cap || '').trim()), {
+    // un CAP spagnolo che non ha 5 cifre è un errore di battitura
+    message: t.errors.postalCodeNotFoundEs,
+    path: ['cap'],
+  }).refine((data) => {
+    // CAP a 5 cifre ma sconosciuto ai dati INE: non si blocca, ma l'ospite deve confermare l'avviso
+    if (data.paeseResidenza !== 'ES' || !/^\d{5}$/.test((data.cap || '').trim())) return true
+    if (municipalitiesForPostalCode(data.cap).length > 0) return !!data.comuneIne
+    return data.confermaVerifica === true
+  }, {
+    message: t.errors.confirmRequired,
+    path: ['confermaVerifica'],
   }).refine((data) => {
     // Second surname is required for Spanish citizens
     if (data.nazionalita === 'ES') {
@@ -323,6 +358,11 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
       nome: '',
       cognome: '',
       secondoCognome: '',
+      codicePrenotazione: '',
+      paeseResidenza: '',
+      comuneIne: '',
+      parentesco: '',
+      confermaVerifica: false,
       nazionalita: '',
       email: '',
       telefono: '',
@@ -344,6 +384,48 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
   const showNumeroSupporto = tipoDocumento === 'carta_identita_spagnola' || tipoDocumento === 'nie'
   const isNIE = tipoDocumento === 'nie'
   const isSpanishNationality = nazionalita === 'ES'
+  const paeseResidenza = useWatch({ control: form.control, name: 'paeseResidenza' })
+  const cap = useWatch({ control: form.control, name: 'cap' })
+  const dataNascita = useWatch({ control: form.control, name: 'dataNascita' })
+  const isEsResident = paeseResidenza === 'ES'
+  const confermaVerifica = useWatch({ control: form.control, name: 'confermaVerifica' })
+  const municipi = useMemo(() => (isEsResident ? municipalitiesForPostalCode(cap || '') : []), [isEsResident, cap])
+
+  // Il paese di residenza parte uguale alla nazionalità (modificabile)
+  useEffect(() => {
+    if (nazionalita && !form.getValues('paeseResidenza')) form.setValue('paeseResidenza', nazionalita)
+  }, [nazionalita, form])
+
+  // Se la nazionalità cambia, il tipo di documento scelto potrebbe non essere più ammesso
+  useEffect(() => {
+    const ammessi = getDocumentTypes(t, nazionalita).map(d => d.value)
+    const attuale = form.getValues('tipoDocumento')
+    if (attuale && !ammessi.includes(attuale)) form.setValue('tipoDocumento', '')
+  }, [nazionalita, t, form])
+
+  // Residenti in Spagna: il comune si ricava dal CAP (un solo comune -> automatico, più comuni -> scelta)
+  useEffect(() => {
+    if (!isEsResident) {
+      if (form.getValues('comuneIne')) form.setValue('comuneIne', '')
+      return
+    }
+    if (municipi.length === 1) {
+      form.setValue('comuneIne', municipi[0].id)
+      form.setValue('citta', municipi[0].nombre)
+    } else if (!municipi.some(m => m.id === form.getValues('comuneIne'))) {
+      form.setValue('comuneIne', '')
+    }
+  }, [isEsResident, municipi, form])
+
+  // Se il CAP viene corretto e ora è riconosciuto, la conferma dell'avviso non serve più
+  useEffect(() => {
+    if (municipi.length > 0 && form.getValues('confermaVerifica')) form.setValue('confermaVerifica', false)
+  }, [municipi, form])
+
+  // Chi compila è minorenne: nel gruppo ci sono per forza minori
+  useEffect(() => {
+    if (dataNascita && ageAt(dataNascita) < 18) form.setValue('presenzaMinorenni', true)
+  }, [dataNascita, form])
 
   async function onSubmit(data: GuestFormValues) {
     setIsSubmitting(true)
@@ -360,6 +442,9 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
       
       const payload = {
         ...data,
+        codicePrenotazione: normalizeBookingCode(data.codicePrenotazione),
+        numeroDocumento: (data.tipoDocumento === 'carta_identita_spagnola' || data.tipoDocumento === 'nie')
+          ? normalizeDoc(data.numeroDocumento) : data.numeroDocumento.trim(),
         dataNascita: data.dataNascita ? formatDateForServer(data.dataNascita) : null,
         dataCheckin: data.dataCheckin ? formatDateForServer(data.dataCheckin) : null,
         language,
@@ -446,6 +531,38 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            {/* Booking */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <FileText className="w-5 h-5 text-slate-600" />
+                  {t.bookingSection}
+                </CardTitle>
+                <CardDescription>{t.bookingSectionDesc}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FormField
+                  control={form.control}
+                  name="codicePrenotazione"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t.bookingCode} {t.required}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={t.bookingCodePlaceholder}
+                          {...field}
+                          className="uppercase"
+                          onChange={(e) => field.onChange(e.target.value.toUpperCase())}
+                        />
+                      </FormControl>
+                      <p className="text-sm text-slate-500">{t.bookingCodeHelp}</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </CardContent>
+            </Card>
+
             {/* Personal Data */}
             <Card>
               <CardHeader>
@@ -605,14 +722,14 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>{t.documentType} {t.required}</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <Select onValueChange={field.onChange} value={field.value}>
                           <FormControl>
                             <SelectTrigger className="w-full">
                               <SelectValue placeholder={t.selectDocumentType} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            {getDocumentTypes(t).map((doc) => (
+                            {getDocumentTypes(t, nazionalita).map((doc) => (
                               <SelectItem key={doc.value} value={doc.value}>
                                 {doc.label}
                               </SelectItem>
@@ -708,6 +825,30 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
               <CardContent className="space-y-4">
                 <FormField
                   control={form.control}
+                  name="paeseResidenza"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t.residenceCountry} {t.required}</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder={t.selectResidenceCountry} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent className="max-h-60">
+                          {getCountries(language).map((country) => (
+                            <SelectItem key={country.value} value={country.value}>
+                              {country.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
                   name="via"
                   render={({ field }) => (
                     <FormItem>
@@ -719,6 +860,93 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                     </FormItem>
                   )}
                 />
+                {isEsResident ? (
+                  <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="cap"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t.postalCode} {t.required}</FormLabel>
+                          <FormControl>
+                            <Input placeholder="38670" inputMode="numeric" maxLength={5} {...field} />
+                          </FormControl>
+                          <p className="text-sm text-slate-500">{t.postalCodeHintEs}</p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    {municipi.length > 0 ? (
+                    <FormField
+                      control={form.control}
+                      name="comuneIne"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t.municipality} {t.required}</FormLabel>
+                          <Select
+                            value={field.value}
+                            onValueChange={(v) => {
+                              field.onChange(v)
+                              const m = municipi.find(x => x.id === v)
+                              if (m) form.setValue('citta', m.nombre)
+                            }}
+                            disabled={municipi.length <= 1}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full">
+                                <SelectValue placeholder={t.selectMunicipality} />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent className="max-h-60">
+                              {municipi.map((m) => (
+                                <SelectItem key={m.id} value={m.id}>
+                                  {m.nombre} ({m.provincia})
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    ) : <div />}
+                  </div>
+                {(cap || '').trim().length === 5 && municipi.length === 0 && (
+                  <div className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-4">
+                    <FormField
+                      control={form.control}
+                      name="citta"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t.city} {t.required}</FormLabel>
+                          <FormControl>
+                            <Input {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <p className="text-sm text-amber-900">{t.postalCodeWarn}</p>
+                    <FormField
+                      control={form.control}
+                      name="confermaVerifica"
+                      render={({ field }) => (
+                        <FormItem>
+                          <div className="flex items-center gap-3">
+                            <FormControl>
+                              <Checkbox checked={field.value === true} onCheckedChange={field.onChange} className="h-6 w-6" />
+                            </FormControl>
+                            <FormLabel className="font-normal">{t.postalCodeWarnConfirm}</FormLabel>
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                )}
+                  </>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -747,6 +975,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                     )}
                   />
                 </div>
+                )}
               </CardContent>
             </Card>
 
@@ -813,10 +1042,37 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                 {presenzaMinorenni && (
                   <FormField
                     control={form.control}
+                    name="parentesco"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t.kinship} {t.required}</FormLabel>
+                        <Select onValueChange={field.onChange} value={field.value}>
+                          <FormControl>
+                            <SelectTrigger className="w-full">
+                              <SelectValue placeholder={t.selectKinship} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {PARENTESCO_CODES.map((code) => (
+                              <SelectItem key={code} value={code}>
+                                {parentescoLabels[language][code]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-sm text-slate-500">{t.kinshipDesc}</p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+                {presenzaMinorenni && (
+                  <FormField
+                    control={form.control}
                     name="relazioniFamigliari"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t.familyRelations} {t.required}</FormLabel>
+                        <FormLabel>{t.familyRelations} {t.secondSurnameOptional}</FormLabel>
                         <FormControl>
                           <Textarea
                             placeholder={t.familyRelationsPlaceholder}
