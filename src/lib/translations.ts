@@ -115,6 +115,7 @@ export const translations = {
     genericError: "Si è verificato un errore durante l'invio del modulo",
     
     // Booking, residence, kinship
+    checkFormErrors: "Alcuni campi non sono compilati correttamente: controlla i messaggi in rosso.",
     postalCodeWarn: "Non troviamo questo CAP nell'archivio ufficiale. Puoi proseguire con i dati inseriti: verranno verificati al check-in.",
     postalCodeWarnConfirm: "Prosegui con i dati inseriti (verranno verificati al check-in)",
     bookingSection: "Prenotazione",
@@ -280,6 +281,7 @@ export const translations = {
     genericError: "An error occurred while submitting the form",
     
     // Booking, residence, kinship
+    checkFormErrors: "Some fields are not filled in correctly: please check the messages in red.",
     postalCodeWarn: "We cannot find this postal code in the official database. You can continue with the data you entered: it will be checked at check-in.",
     postalCodeWarnConfirm: "Continue with the data entered (it will be checked at check-in)",
     bookingSection: "Booking",
@@ -445,6 +447,7 @@ export const translations = {
     genericError: "Se ha producido un error al enviar el formulario",
     
     // Booking, residence, kinship
+    checkFormErrors: "Algunos campos no están rellenados correctamente: revisa los mensajes en rojo.",
     postalCodeWarn: "No encontramos este código postal en la base de datos oficial. Puedes continuar con los datos introducidos: se verificarán en el check-in.",
     postalCodeWarnConfirm: "Continuar con los datos introducidos (se verificarán en el check-in)",
     bookingSection: "Reserva",
@@ -610,6 +613,7 @@ export const translations = {
     genericError: "Une erreur s'est produite lors de l'envoi du formulaire",
     
     // Booking, residence, kinship
+    checkFormErrors: "Certains champs ne sont pas remplis correctement : vérifiez les messages en rouge.",
     postalCodeWarn: "Nous ne trouvons pas ce code postal dans la base officielle. Vous pouvez continuer avec les données saisies : elles seront vérifiées à l'enregistrement.",
     postalCodeWarnConfirm: "Continuer avec les données saisies (vérification à l'arrivée)",
     bookingSection: "Réservation",
@@ -775,6 +779,7 @@ export const translations = {
     genericError: "Beim Senden des Formulars ist ein Fehler aufgetreten",
     
     // Booking, residence, kinship
+    checkFormErrors: "Einige Felder sind nicht korrekt ausgefüllt: bitte prüfen Sie die roten Hinweise.",
     postalCodeWarn: "Wir finden diese Postleitzahl nicht in der offiziellen Datenbank. Sie können mit den eingegebenen Daten fortfahren: Sie werden beim Check-in überprüft.",
     postalCodeWarnConfirm: "Mit den eingegebenen Daten fortfahren (Prüfung beim Check-in)",
     bookingSection: "Buchung",
@@ -940,6 +945,7 @@ export const translations = {
     genericError: "Произошла ошибка при отправке формы",
     
     // Booking, residence, kinship
+    checkFormErrors: "Некоторые поля заполнены неверно: проверьте сообщения красным цветом.",
     postalCodeWarn: "Мы не находим этот почтовый индекс в официальной базе. Вы можете продолжить с введёнными данными: они будут проверены при заселении.",
     postalCodeWarnConfirm: "Продолжить с введёнными данными (проверка при заселении)",
     bookingSection: "Бронирование",
