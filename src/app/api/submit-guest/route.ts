@@ -129,6 +129,11 @@ function validateFormData(data: unknown, t: typeof translations.it): { valid: bo
     }
   }
   
+  // Alloggio: serve a scegliere il codice stabilimento giusto
+  if (typeof form.alloggio !== 'string' || !STABILIMENTI[form.alloggio]) {
+    errors.push(t.errors.accommodationRequired)
+  }
+
   // Codice di conferma Airbnb (serve ad abbinare l'ospite alla prenotazione)
   if (typeof form.codicePrenotazione !== 'string' || !BOOKING_CODE_RE.test(normalizeBookingCode(form.codicePrenotazione))) {
     errors.push(t.errors.bookingCodeInvalid)
@@ -166,6 +171,12 @@ function validateFormData(data: unknown, t: typeof translations.it): { valid: bo
 }
 
 // Funzione per scrivere su Google Sheets
+// Codici stabilimento assegnati dal Ministero (SES.Hospedajes)
+const STABILIMENTI: Record<string, { codice: string; nome: string }> = {
+  chayofa: { codice: '0000090858', nome: 'B&B Chayofa' },
+  adeje: { codice: '0000090859', nome: 'Casa Costa Adeje' },
+}
+
 // Testo per la colonna "Verifica": cosa chiedere all'ospite al check-in (vuoto se è tutto a posto)
 function verificheDaFare(data: Record<string, unknown>): string {
   if (data.paeseResidenza !== 'ES') return ''
@@ -276,8 +287,10 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
       residenza.nameIt,                                                    // Colonna Y: Paese di residenza
       txt(comuneIne),                                                      // Colonna Z: Codice comune INE (solo residenti in Spagna)
       data.parentesco || '',                                               // Colonna AA: Parentela (codice Ministero)
-      '', '', '',                                                          // Colonne AB-AD: le scrive l'agente (data prenotazione, check-out, cod. stabilimento)
+      '', '',                                                              // Colonne AB-AC: le scrive l'agente (data prenotazione, check-out)
+      txt(STABILIMENTI[String(data.alloggio)]?.codice),                    // Colonna AD: Codice stabilimento (dalla scelta dell'ospite)
       verificheDaFare(data),                                               // Colonna AE: Verifica (cosa chiedere all'ospite al check-in)
+      STABILIMENTI[String(data.alloggio)]?.nome || '',                     // Colonna AF: Alloggio (nome leggibile)
     ]
 
     // 1) Le colonne A-S si scrivono esattamente come prima (stessa chiamata che funzionava già):
@@ -302,10 +315,10 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
     const numeroRiga = posizione[2]
 
     // 2) Le colonne nuove (X-AE) si scrivono sulla STESSA riga, in modo esplicito.
-    const extra = row.slice(23) // X..AE (8 valori)
+    const extra = row.slice(23) // X..AF (9 valori)
     const scriviExtra = () => sheets.spreadsheets.values.update({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: `${nomeFoglio}!X${numeroRiga}:AE${numeroRiga}`,
+      range: `${nomeFoglio}!X${numeroRiga}:AF${numeroRiga}`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [extra] },
     })
@@ -322,13 +335,13 @@ async function appendToGoogleSheet(data: Record<string, unknown>): Promise<{ suc
         if (foglio?.properties?.sheetId === undefined || foglio.properties.sheetId === null) throw e
         await sheets.spreadsheets.batchUpdate({
           spreadsheetId: process.env.GOOGLE_SHEET_ID,
-          requestBody: { requests: [{ appendDimension: { sheetId: foglio.properties.sheetId, dimension: 'COLUMNS', length: Math.max(31 - colonne, 1) } }] },
+          requestBody: { requests: [{ appendDimension: { sheetId: foglio.properties.sheetId, dimension: 'COLUMNS', length: Math.max(32 - colonne, 1) } }] },
         })
         await scriviExtra()
       }
     } catch (e) {
       // I dati principali sono già salvati: l'ospite non deve ripetere il modulo
-      console.error(`Registrazione salvata alla riga ${numeroRiga}, ma colonne X-AE non scritte:`, e instanceof Error ? e.message : e)
+      console.error(`Registrazione salvata alla riga ${numeroRiga}, ma colonne X-AF non scritte:`, e instanceof Error ? e.message : e)
     }
 
     console.log(`Registrazione ospite scritta alla riga ${numeroRiga}`)

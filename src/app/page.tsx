@@ -245,6 +245,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
     nome: z.string().min(2, t.errors.nameMin),
     cognome: z.string().min(2, t.errors.surnameMin),
     secondoCognome: z.string().optional(),
+    alloggio: z.string().min(1, t.errors.accommodationRequired),
     codicePrenotazione: z.string().refine(v => BOOKING_CODE_RE.test(normalizeBookingCode(v)), t.errors.bookingCodeInvalid),
     paeseResidenza: z.string().min(1, t.errors.residenceRequired),
     comuneIne: z.string().optional(),
@@ -359,6 +360,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
       cognome: '',
       secondoCognome: '',
       codicePrenotazione: '',
+      alloggio: '',
       paeseResidenza: '',
       comuneIne: '',
       parentesco: '',
@@ -548,7 +550,7 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                 </CardTitle>
                 <CardDescription>{t.bookingSectionDesc}</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
                 <FormField
                   control={form.control}
                   name="codicePrenotazione"
@@ -564,6 +566,27 @@ function GuestRegistrationForm({ language, onChangeLanguage }: { language: Langu
                         />
                       </FormControl>
                       <p className="text-sm text-slate-500">{t.bookingCodeHelp}</p>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                              <FormField
+                  control={form.control}
+                  name="alloggio"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t.accommodation} {t.required}</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder={t.selectAccommodation} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="chayofa">{t.accommodationChayofa}</SelectItem>
+                          <SelectItem value="adeje">{t.accommodationAdeje}</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}

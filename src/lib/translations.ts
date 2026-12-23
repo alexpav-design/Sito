@@ -115,6 +115,10 @@ export const translations = {
     genericError: "Si è verificato un errore durante l'invio del modulo",
     
     // Booking, residence, kinship
+    accommodation: "Alloggio",
+    selectAccommodation: "Seleziona dove alloggi",
+    accommodationChayofa: "Camera nel B&B a Chayofa",
+    accommodationAdeje: "Casa intera a Costa Adeje",
     checkFormErrors: "Alcuni campi non sono compilati correttamente: controlla i messaggi in rosso.",
     postalCodeWarn: "Non troviamo questo CAP nell'archivio ufficiale. Puoi proseguire con i dati inseriti: verranno verificati al check-in.",
     postalCodeWarnConfirm: "Prosegui con i dati inseriti (verranno verificati al check-in)",
@@ -130,10 +134,11 @@ export const translations = {
     postalCodeHintEs: "Inserisci il CAP: il comune si compila da solo",
     kinship: "Legame di parentela",
     selectKinship: "Seleziona il legame",
-    kinshipDesc: "Se sei un minorenne: il tuo legame con l'adulto che ti accompagna. Se sei un adulto: il tuo legame con i minorenni del gruppo.",
+    kinshipDesc: "Indica chi sei rispetto agli altri componenti del gruppo: ad esempio figlio/a, padre/madre, coniuge.",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Seleziona dove alloggi",
       confirmRequired: "Spunta la casella per proseguire con questi dati oppure correggi il CAP",
       postalCodeMismatchEs: "Il CAP non corrisponde al comune selezionato",
       bookingCodeInvalid: "Codice non valido: deve iniziare con HM seguito da 8 caratteri (es. HMABC12345)",
@@ -281,6 +286,10 @@ export const translations = {
     genericError: "An error occurred while submitting the form",
     
     // Booking, residence, kinship
+    accommodation: "Accommodation",
+    selectAccommodation: "Select where you are staying",
+    accommodationChayofa: "Room in the B&B in Chayofa",
+    accommodationAdeje: "Entire home in Costa Adeje",
     checkFormErrors: "Some fields are not filled in correctly: please check the messages in red.",
     postalCodeWarn: "We cannot find this postal code in the official database. You can continue with the data you entered: it will be checked at check-in.",
     postalCodeWarnConfirm: "Continue with the data entered (it will be checked at check-in)",
@@ -296,10 +305,11 @@ export const translations = {
     postalCodeHintEs: "Enter the postal code: the municipality fills in automatically",
     kinship: "Family relationship",
     selectKinship: "Select the relationship",
-    kinshipDesc: "If you are a minor: your relationship to the adult travelling with you. If you are an adult: your relationship to the minors in the group.",
+    kinshipDesc: "Say who you are in relation to the other members of the group, for example son/daughter, father/mother, spouse.",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Select where you are staying",
       confirmRequired: "Tick the box to continue with this data, or correct the postal code",
       postalCodeMismatchEs: "The postal code does not belong to the selected municipality",
       bookingCodeInvalid: "Invalid code: it must start with HM followed by 8 characters (e.g. HMABC12345)",
@@ -447,6 +457,10 @@ export const translations = {
     genericError: "Se ha producido un error al enviar el formulario",
     
     // Booking, residence, kinship
+    accommodation: "Alojamiento",
+    selectAccommodation: "Selecciona dónde te alojas",
+    accommodationChayofa: "Habitación en el B&B de Chayofa",
+    accommodationAdeje: "Casa completa en Costa Adeje",
     checkFormErrors: "Algunos campos no están rellenados correctamente: revisa los mensajes en rojo.",
     postalCodeWarn: "No encontramos este código postal en la base de datos oficial. Puedes continuar con los datos introducidos: se verificarán en el check-in.",
     postalCodeWarnConfirm: "Continuar con los datos introducidos (se verificarán en el check-in)",
@@ -462,10 +476,11 @@ export const translations = {
     postalCodeHintEs: "Introduce el código postal: el municipio se rellena solo",
     kinship: "Relación de parentesco",
     selectKinship: "Selecciona la relación",
-    kinshipDesc: "Si eres menor de edad: tu relación con el adulto que te acompaña. Si eres adulto: tu relación con los menores del grupo.",
+    kinshipDesc: "Indica quién eres respecto a los demás miembros del grupo: por ejemplo hijo/a, padre/madre, cónyuge.",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Selecciona dónde te alojas",
       confirmRequired: "Marca la casilla para continuar con estos datos o corrige el código postal",
       postalCodeMismatchEs: "El código postal no corresponde al municipio seleccionado",
       bookingCodeInvalid: "Código no válido: debe empezar por HM seguido de 8 caracteres (p. ej. HMABC12345)",
@@ -613,6 +628,10 @@ export const translations = {
     genericError: "Une erreur s'est produite lors de l'envoi du formulaire",
     
     // Booking, residence, kinship
+    accommodation: "Hébergement",
+    selectAccommodation: "Sélectionnez votre hébergement",
+    accommodationChayofa: "Chambre au B&B à Chayofa",
+    accommodationAdeje: "Logement entier à Costa Adeje",
     checkFormErrors: "Certains champs ne sont pas remplis correctement : vérifiez les messages en rouge.",
     postalCodeWarn: "Nous ne trouvons pas ce code postal dans la base officielle. Vous pouvez continuer avec les données saisies : elles seront vérifiées à l'enregistrement.",
     postalCodeWarnConfirm: "Continuer avec les données saisies (vérification à l'arrivée)",
@@ -628,10 +647,11 @@ export const translations = {
     postalCodeHintEs: "Saisissez le code postal : la commune se remplit toute seule",
     kinship: "Lien de parenté",
     selectKinship: "Sélectionnez le lien",
-    kinshipDesc: "Si vous êtes mineur : votre lien avec l'adulte qui vous accompagne. Si vous êtes adulte : votre lien avec les mineurs du groupe.",
+    kinshipDesc: "Indiquez qui vous êtes par rapport aux autres membres du groupe : par exemple fils/fille, père/mère, conjoint.",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Sélectionnez votre hébergement",
       confirmRequired: "Cochez la case pour continuer avec ces données ou corrigez le code postal",
       postalCodeMismatchEs: "Le code postal ne correspond pas à la commune sélectionnée",
       bookingCodeInvalid: "Code non valide : il doit commencer par HM suivi de 8 caractères (ex. HMABC12345)",
@@ -779,6 +799,10 @@ export const translations = {
     genericError: "Beim Senden des Formulars ist ein Fehler aufgetreten",
     
     // Booking, residence, kinship
+    accommodation: "Unterkunft",
+    selectAccommodation: "Wählen Sie Ihre Unterkunft",
+    accommodationChayofa: "Zimmer im B&B in Chayofa",
+    accommodationAdeje: "Ganze Unterkunft in Costa Adeje",
     checkFormErrors: "Einige Felder sind nicht korrekt ausgefüllt: bitte prüfen Sie die roten Hinweise.",
     postalCodeWarn: "Wir finden diese Postleitzahl nicht in der offiziellen Datenbank. Sie können mit den eingegebenen Daten fortfahren: Sie werden beim Check-in überprüft.",
     postalCodeWarnConfirm: "Mit den eingegebenen Daten fortfahren (Prüfung beim Check-in)",
@@ -794,10 +818,11 @@ export const translations = {
     postalCodeHintEs: "Postleitzahl eingeben: die Gemeinde wird automatisch ausgefüllt",
     kinship: "Verwandtschaftsverhältnis",
     selectKinship: "Verhältnis auswählen",
-    kinshipDesc: "Wenn Sie minderjährig sind: Ihr Verhältnis zum begleitenden Erwachsenen. Wenn Sie erwachsen sind: Ihr Verhältnis zu den Minderjährigen der Gruppe.",
+    kinshipDesc: "Geben Sie an, wer Sie im Verhältnis zu den anderen Gruppenmitgliedern sind, z. B. Sohn/Tochter, Vater/Mutter, Ehepartner.",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Wählen Sie Ihre Unterkunft",
       confirmRequired: "Kreuzen Sie das Kästchen an, um fortzufahren, oder korrigieren Sie die Postleitzahl",
       postalCodeMismatchEs: "Die Postleitzahl gehört nicht zur ausgewählten Gemeinde",
       bookingCodeInvalid: "Ungültiger Code: er muss mit HM beginnen, gefolgt von 8 Zeichen (z. B. HMABC12345)",
@@ -945,6 +970,10 @@ export const translations = {
     genericError: "Произошла ошибка при отправке формы",
     
     // Booking, residence, kinship
+    accommodation: "Жильё",
+    selectAccommodation: "Выберите, где вы остановитесь",
+    accommodationChayofa: "Комната в B&B в Чайофе",
+    accommodationAdeje: "Дом целиком в Коста-Адехе",
     checkFormErrors: "Некоторые поля заполнены неверно: проверьте сообщения красным цветом.",
     postalCodeWarn: "Мы не находим этот почтовый индекс в официальной базе. Вы можете продолжить с введёнными данными: они будут проверены при заселении.",
     postalCodeWarnConfirm: "Продолжить с введёнными данными (проверка при заселении)",
@@ -960,10 +989,11 @@ export const translations = {
     postalCodeHintEs: "Введите почтовый индекс: муниципалитет заполнится сам",
     kinship: "Степень родства",
     selectKinship: "Выберите степень родства",
-    kinshipDesc: "Если вы несовершеннолетний: ваше родство со взрослым, который вас сопровождает. Если вы взрослый: ваше родство с несовершеннолетними в группе.",
+    kinshipDesc: "Укажите, кем вы приходитесь остальным членам группы: например, сын/дочь, отец/мать, супруг(а).",
     
     // Validation errors
     errors: {
+      accommodationRequired: "Выберите, где вы остановитесь",
       confirmRequired: "Отметьте флажок, чтобы продолжить с этими данными, или исправьте индекс",
       postalCodeMismatchEs: "Индекс не соответствует выбранному муниципалитету",
       bookingCodeInvalid: "Неверный код: он должен начинаться с HM и содержать ещё 8 символов (например, HMABC12345)",
